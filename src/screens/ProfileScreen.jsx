@@ -92,6 +92,7 @@ const ProfileScreen = (props) => {
 						},
 						Colors.expense
 					)}
+					{renderSettingItem("logout", "Log Out")}
 				</View>
 
 				<View style={styles.section}>

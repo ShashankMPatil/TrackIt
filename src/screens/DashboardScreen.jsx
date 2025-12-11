@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { LinearGradient } from "expo-linear-gradient";
+import { useWindowDimensions } from "react-native";
 import {
 	View,
 	Text,
@@ -148,54 +150,148 @@ const DashboardScreen = () => {
 		</View>
 	);
 
+	// const renderChart = () => {
+	// 	// Mock data for chart
+	// 	const data = [
+	// 		{ value: 250, label: "M" },
+	// 		{ value: 500, label: "T" },
+	// 		{ value: 745, label: "W", frontColor: Colors.primary },
+	// 		{ value: 320, label: "T" },
+	// 		{ value: 600, label: "F" },
+	// 		{ value: 256, label: "S" },
+	// 		{ value: 300, label: "S" },
+	// 	];
+
+	// 	return (
+	// 		<View style={styles.chartContainer}>
+	// 			<View style={styles.chartHeader}>
+	// 				<Text style={styles.sectionTitle}>Overview</Text>
+	// 				<View style={styles.periodTabs}>
+	// 					{["Day", "Week", "Month", "Year"].map((p) => (
+	// 						<TouchableOpacity
+	// 							key={p}
+	// 							style={[
+	// 								styles.periodTab,
+	// 								period === p && styles.activePeriodTab,
+	// 							]}
+	// 							onPress={() => setPeriod(p)}>
+	// 							<Text
+	// 								style={[
+	// 									styles.periodText,
+	// 									period === p && styles.activePeriodText,
+	// 								]}>
+	// 								{p}
+	// 							</Text>
+	// 						</TouchableOpacity>
+	// 					))}
+	// 				</View>
+	// 			</View>
+	// 			<BarChart
+	// 				data={data}
+	// 				barWidth={22}
+	// 				noOfSections={3}
+	// 				barBorderRadius={4}
+	// 				frontColor={Colors.secondary}
+	// 				yAxisThickness={0}
+	// 				xAxisThickness={0}
+	// 				hideRules
+	// 				height={150}
+	// 				width={300} // Adjust based on screen width
+	// 			/>
+	// 		</View>
+	// 	);
+	// };
 	const renderChart = () => {
-		// Mock data for chart
-		const data = [
-			{ value: 250, label: "M" },
-			{ value: 500, label: "T" },
-			{ value: 745, label: "W", frontColor: Colors.primary },
-			{ value: 320, label: "T" },
-			{ value: 600, label: "F" },
-			{ value: 256, label: "S" },
-			{ value: 300, label: "S" },
+		// Last 6 months sample
+		const barData = [
+			{ value: 12000, label: "JAN" },
+			{ value: 18000, label: "FEB" },
+			{ value: 42000, label: "MAR", frontColor: Colors.primary }, // highlighted bar
+			{ value: 22000, label: "APR" },
+			{ value: 26000, label: "MAY" },
+			{ value: 21000, label: "JUN" },
 		];
 
+		const spendings = [
+			{ label: "House Rent", color: "#A881EC", value: 3700 },
+			{ label: "Grocery", color: "#FFB84C", value: 2200 },
+			{ label: "Savings", color: "#4FC3F7", value: 1500 },
+			{ label: "Others", color: "#CE93D8", value: 943 },
+		];
+
+		const maxVal = Math.max(...spendings.map((s) => s.value));
+
 		return (
-			<View style={styles.chartContainer}>
-				<View style={styles.chartHeader}>
-					<Text style={styles.sectionTitle}>Overview</Text>
-					<View style={styles.periodTabs}>
-						{["Day", "Week", "Month", "Year"].map((p) => (
+			<View style={styles.analyticsContainer}>
+				{/* Header */}
+				<View style={styles.analyticsHeaderRow}>
+					<Text style={styles.analyticsTitle}>Analytics</Text>
+
+					{/* Period Tabs */}
+					<View style={styles.analyticsTabs}>
+						{["All", "W", "M", "3M", "6M", "Y"].map((t) => (
 							<TouchableOpacity
-								key={p}
+								key={t}
+								onPress={() => setPeriod(t)}
 								style={[
-									styles.periodTab,
-									period === p && styles.activePeriodTab,
-								]}
-								onPress={() => setPeriod(p)}>
+									styles.analyticsTab,
+									period === t && styles.analyticsTabActive,
+								]}>
 								<Text
 									style={[
-										styles.periodText,
-										period === p && styles.activePeriodText,
+										styles.analyticsTabText,
+										period === t && styles.analyticsTabTextActive,
 									]}>
-									{p}
+									{t}
 								</Text>
 							</TouchableOpacity>
 						))}
 					</View>
 				</View>
-				<BarChart
-					data={data}
-					barWidth={22}
-					noOfSections={3}
-					barBorderRadius={4}
-					frontColor={Colors.secondary}
-					yAxisThickness={0}
-					xAxisThickness={0}
-					hideRules
-					height={150}
-					width={300} // Adjust based on screen width
-				/>
+
+				{/* Total */}
+				<Text style={styles.analyticsAmount}>₹44,234.30</Text>
+
+				{/* Bar Chart */}
+				<View style={{ marginTop: 10, marginBottom: 10 }}>
+					<BarChart
+						data={barData}
+						height={160}
+						barWidth={26}
+						noOfSections={4}
+						spacing={18}
+						//roundedTop
+						xAxisLabelTextStyle={{ fontSize: 12, color: Colors.textSecondary }}
+						frontColor="rgba(0,0,0,0.15)"
+						hideRules
+						yAxisThickness={0}
+						xAxisThickness={0}
+					/>
+				</View>
+
+				{/* Spendings Breakdown */}
+				<View style={{ marginTop: 20 }}>
+					<Text style={styles.spendingsTitle}>Spendings</Text>
+
+					{spendings.map((s) => {
+						const widthPercent = (s.value / maxVal) * 100;
+
+						return (
+							<View key={s.label} style={styles.spendRow}>
+								<Text style={styles.spendLabel}>{s.label}</Text>
+								<View style={styles.spendBarTrack}>
+									<View
+										style={[
+											styles.spendBarFill,
+											{ width: `${widthPercent}%`, backgroundColor: s.color },
+										]}
+									/>
+								</View>
+								<Text style={styles.spendAmount}>-${s.value}</Text>
+							</View>
+						);
+					})}
+				</View>
 			</View>
 		);
 	};
@@ -430,6 +526,96 @@ const styles = StyleSheet.create({
 	amountText: {
 		fontSize: 16,
 		fontWeight: "600",
+	},
+	analyticsContainer: {
+		backgroundColor: Colors.white,
+		padding: 20,
+		borderRadius: 24,
+		marginBottom: 24,
+	},
+
+	analyticsHeaderRow: {
+		flexDirection: "row",
+		justifyContent: "space-between",
+		alignItems: "center",
+	},
+
+	analyticsTitle: {
+		fontSize: 18,
+		fontWeight: "700",
+		color: Colors.text,
+	},
+
+	analyticsTabs: {
+		flexDirection: "row",
+		backgroundColor: Colors.background,
+		padding: 4,
+		borderRadius: 12,
+	},
+
+	analyticsTab: {
+		paddingHorizontal: 10,
+		paddingVertical: 6,
+		borderRadius: 8,
+	},
+
+	analyticsTabActive: {
+		backgroundColor: Colors.white,
+		elevation: 1,
+	},
+
+	analyticsTabText: {
+		fontSize: 12,
+		color: Colors.textSecondary,
+	},
+
+	analyticsTabTextActive: {
+		color: Colors.text,
+		fontWeight: "700",
+	},
+
+	analyticsAmount: {
+		fontSize: 26,
+		fontWeight: "700",
+		marginVertical: 12,
+		color: Colors.text,
+	},
+
+	/* Spendings */
+	spendingsTitle: {
+		fontSize: 16,
+		fontWeight: "700",
+		marginBottom: 10,
+		color: Colors.text,
+	},
+
+	spendRow: {
+		marginBottom: 14,
+	},
+
+	spendLabel: {
+		fontSize: 13,
+		color: Colors.text,
+		marginBottom: 4,
+	},
+
+	spendBarTrack: {
+		height: 8,
+		backgroundColor: "#EEE",
+		borderRadius: 6,
+		overflow: "hidden",
+	},
+
+	spendBarFill: {
+		height: 8,
+		borderRadius: 6,
+	},
+
+	spendAmount: {
+		marginTop: 4,
+		fontSize: 13,
+		fontWeight: "600",
+		color: Colors.textSecondary,
 	},
 });
 
