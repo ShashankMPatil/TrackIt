@@ -1,7 +1,13 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { useWindowDimensions } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
+
 import {
+	LayoutAnimation,
+	Platform,
+	UIManager,
+	Animated,
 	View,
 	Text,
 	StyleSheet,
@@ -14,14 +20,88 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { MaterialIcons } from "@expo/vector-icons";
 import { BarChart } from "react-native-gifted-charts";
 import { Colors } from "../constants/Colors";
+import { useOverlayStore } from "../../src/store/useOverlayStore";
 // import { getTransactions, getMonthlyStats, initDatabase } from '../services/DatabaseService';
+import {
+	getTransactions,
+	getMonthlyStats,
+	getExpenseByMonthRange,
+	getCategorySpendingsByRange,
+} from "../services/DatabaseService";
+
 import { format } from "date-fns";
+if (
+	Platform.OS === "android" &&
+	UIManager.setLayoutAnimationEnabledExperimental
+) {
+	UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 const DashboardScreen = () => {
 	const [transactions, setTransactions] = useState([]);
+	const [expandedId, setExpandedId] = useState(null);
+	const [barData, setBarData] = useState([]);
+	const [spendings, setSpendings] = useState([]);
+	//const { lastUpdated } = useOverlayStore();
+	const animatedBars = React.useRef({}).current;
+
 	const [stats, setStats] = useState({ income: 5000, expense: 3420 });
 	const [refreshing, setRefreshing] = useState(false);
-	const [period, setPeriod] = useState("Month");
+	const [period, setPeriod] = useState("M");
+
+	useFocusEffect(
+		React.useCallback(() => {
+			loadData();
+		}, [])
+	);
+	useEffect(() => {
+		spendings.forEach((s) => {
+			if (!animatedBars[s.label]) {
+				animatedBars[s.label] = new Animated.Value(0);
+			}
+
+			Animated.timing(animatedBars[s.label], {
+				toValue: s.value,
+				duration: 700,
+				useNativeDriver: false, // width animation needs false
+			}).start();
+		});
+	}, [spendings]);
+
+	const getDateRangeForPeriod = (period) => {
+		const now = new Date();
+		let start;
+
+		switch (period) {
+			case "W": {
+				const day = now.getDay();
+				start = new Date(now);
+				start.setDate(now.getDate() - day);
+				start.setHours(0, 0, 0, 0);
+				break;
+			}
+			case "M":
+				start = new Date(now.getFullYear(), now.getMonth(), 1);
+				break;
+			case "3M":
+				start = new Date(now.getFullYear(), now.getMonth() - 2, 1);
+				break;
+			case "6M":
+				start = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+				break;
+			case "Y":
+				start = new Date(now.getFullYear(), 0, 1);
+				break;
+			case "All":
+			default:
+				start = new Date(0);
+		}
+
+		return {
+			start: start.getTime(),
+			end: now.getTime(),
+		};
+	};
 
 	const loadData = async () => {
 		// COMMENTED OUT - Database code
@@ -32,46 +112,88 @@ const DashboardScreen = () => {
 		// setStats(monthlyStats);
 
 		// DUMMY DATA for UI testing
-		const dummyTransactions = [
-			{
-				id: 1,
-				amount: 420,
-				type: "debit",
-				categoryName: "Food",
-				categoryIcon: "fastfood",
-				categoryColor: "#FFB74D",
-				merchant: "Swiggy",
-				date: Date.now() - 3600000,
-			},
-			{
-				id: 2,
-				amount: 150,
-				type: "debit",
-				categoryName: "Travel",
-				categoryIcon: "directions-bus",
-				categoryColor: "#4FC3F7",
-				merchant: "Uber",
-				date: Date.now() - 7200000,
-			},
-			{
-				id: 3,
-				amount: 2500,
-				type: "credit",
-				categoryName: "Salary",
-				categoryIcon: "attach-money",
-				categoryColor: "#81C784",
-				merchant: "Company Inc",
-				date: Date.now() - 86400000,
-			},
-		];
-		setTransactions(dummyTransactions);
+		// const dummyTransactions = [
+		// 	{
+		// 		id: 1,
+		// 		amount: 420,
+		// 		type: "debit",
+		// 		categoryName: "Food",
+		// 		categoryIcon: "fastfood",
+		// 		categoryColor: "#FFB74D",
+		// 		merchant: "Swiggy",
+		// 		date: Date.now() - 3600000,
+		// 	},
+		// 	{
+		// 		id: 2,
+		// 		amount: 150,
+		// 		type: "debit",
+		// 		categoryName: "Travel",
+		// 		categoryIcon: "directions-bus",
+		// 		categoryColor: "#4FC3F7",
+		// 		merchant: "Uber",
+		// 		date: Date.now() - 7200000,
+		// 	},
+		// 	{
+		// 		id: 3,
+		// 		amount: 2500,
+		// 		type: "credit",
+		// 		categoryName: "Salary",
+		// 		categoryIcon: "attach-money",
+		// 		categoryColor: "#81C784",
+		// 		merchant: "Company Inc",
+		// 		date: Date.now() - 86400000,
+		// 	},
+		// ];
+		// setTransactions(dummyTransactions);
+		// const now = new Date();
+
+		// const txs = await getTransactions(10);
+		// const monthlyStats = await getMonthlyStats(
+		// 	now.getMonth(),
+		// 	now.getFullYear()
+		// );
+
+		// setTransactions(txs);
+		// setStats(monthlyStats);
+		const now = new Date();
+
+		// Existing logic (unchanged)
+		const txs = await getTransactions(10);
+		const monthlyStats = await getMonthlyStats(
+			now.getMonth(),
+			now.getFullYear()
+		);
+
+		setTransactions(txs);
+		setStats(monthlyStats);
+
+		// 🔑 NEW analytics logic
+		const { start, end } = getDateRangeForPeriod(period);
+
+		// Bar chart
+		const monthlyRows = await getExpenseByMonthRange(start, end);
+
+		const bars = monthlyRows.map((row, index) => ({
+			value: row.total || 0,
+			label: row.month.slice(5), // MM
+			...(index === monthlyRows.length - 1 && {
+				frontColor: Colors.primary,
+			}),
+		}));
+
+		setBarData(bars);
+
+		// Spendings breakdown
+		const categoryData = await getCategorySpendingsByRange(start, end);
+		setSpendings(categoryData);
 	};
 
 	useEffect(() => {
-		// COMMENTED OUT - Database initialization
-		// initDatabase().then(() => loadData());
-		loadData(); // Load dummy data instead
-	}, []);
+		loadData();
+	}, [period]);
+	// useEffect(() => {
+	// 	loadData();
+	// }, [period, lastUpdated]);
 
 	const onRefresh = async () => {
 		setRefreshing(true);
@@ -201,25 +323,112 @@ const DashboardScreen = () => {
 	// 		</View>
 	// 	);
 	// };
+	// const renderChart = () => {
+	// 	// Last 6 months sample
+	// 	const barData = [
+	// 		{ value: 12000, label: "JAN" },
+	// 		{ value: 18000, label: "FEB" },
+	// 		{ value: 42000, label: "MAR", frontColor: Colors.primary }, // highlighted bar
+	// 		{ value: 22000, label: "APR" },
+	// 		{ value: 26000, label: "MAY" },
+	// 		{ value: 21000, label: "JUN" },
+	// 	];
+
+	// 	const spendings = [
+	// 		{ label: "House Rent", color: "#A881EC", value: 3700 },
+	// 		{ label: "Grocery", color: "#FFB84C", value: 2200 },
+	// 		{ label: "Savings", color: "#4FC3F7", value: 1500 },
+	// 		{ label: "Others", color: "#CE93D8", value: 943 },
+	// 	];
+
+	// 	const maxVal = Math.max(...spendings.map((s) => s.value));
+
+	// 	return (
+	// 		<View style={styles.analyticsContainer}>
+	// 			{/* Header */}
+	// 			<View style={styles.analyticsHeaderRow}>
+	// 				<Text style={styles.analyticsTitle}>Analytics</Text>
+
+	// 				{/* Period Tabs */}
+	// 				<View style={styles.analyticsTabs}>
+	// 					{["All", "W", "M", "3M", "6M", "Y"].map((t) => (
+	// 						<TouchableOpacity
+	// 							key={t}
+	// 							onPress={() => setPeriod(t)}
+	// 							style={[
+	// 								styles.analyticsTab,
+	// 								period === t && styles.analyticsTabActive,
+	// 							]}>
+	// 							<Text
+	// 								style={[
+	// 									styles.analyticsTabText,
+	// 									period === t && styles.analyticsTabTextActive,
+	// 								]}>
+	// 								{t}
+	// 							</Text>
+	// 						</TouchableOpacity>
+	// 					))}
+	// 				</View>
+	// 			</View>
+
+	// 			{/* Total */}
+	// 			<Text style={styles.analyticsAmount}>₹44,234.30</Text>
+
+	// 			{/* Bar Chart */}
+	// 			<View style={{ marginTop: 10, marginBottom: 10 }}>
+	// 				<BarChart
+	// 					data={barData}
+	// 					height={160}
+	// 					barWidth={26}
+	// 					noOfSections={4}
+	// 					spacing={18}
+	// 					//roundedTop
+	// 					xAxisLabelTextStyle={{ fontSize: 12, color: Colors.textSecondary }}
+	// 					frontColor="rgba(0,0,0,0.15)"
+	// 					hideRules
+	// 					yAxisThickness={0}
+	// 					xAxisThickness={0}
+	// 				/>
+	// 			</View>
+
+	// 			{/* Spendings Breakdown */}
+	// 			<View style={{ marginTop: 20 }}>
+	// 				<Text style={styles.spendingsTitle}>Spendings</Text>
+
+	// 				{spendings.map((s) => {
+	// 					const widthPercent = (s.value / maxVal) * 100;
+
+	// 					return (
+	// 						<View key={s.label} style={styles.spendRow}>
+	// 							<Text style={styles.spendLabel}>{s.label}</Text>
+	// 							<View style={styles.spendBarTrack}>
+	// 								<View
+	// 									style={[
+	// 										styles.spendBarFill,
+	// 										{ width: `${widthPercent}%`, backgroundColor: s.color },
+	// 									]}
+	// 								/>
+	// 							</View>
+	// 							<Text style={styles.spendAmount}>-${s.value}</Text>
+	// 						</View>
+	// 					);
+	// 				})}
+	// 			</View>
+	// 		</View>
+	// 	);
+	// };
+	// <View
+	// 	style={[
+	// 		styles.spendBarFill,
+	// 		{
+	// 			width: `${widthPercent}%`,
+	// 			backgroundColor: s.color,
+	// 		},
+	// 	]}
+	// />;
 	const renderChart = () => {
-		// Last 6 months sample
-		const barData = [
-			{ value: 12000, label: "JAN" },
-			{ value: 18000, label: "FEB" },
-			{ value: 42000, label: "MAR", frontColor: Colors.primary }, // highlighted bar
-			{ value: 22000, label: "APR" },
-			{ value: 26000, label: "MAY" },
-			{ value: 21000, label: "JUN" },
-		];
-
-		const spendings = [
-			{ label: "House Rent", color: "#A881EC", value: 3700 },
-			{ label: "Grocery", color: "#FFB84C", value: 2200 },
-			{ label: "Savings", color: "#4FC3F7", value: 1500 },
-			{ label: "Others", color: "#CE93D8", value: 943 },
-		];
-
-		const maxVal = Math.max(...spendings.map((s) => s.value));
+		const maxVal =
+			spendings.length > 0 ? Math.max(...spendings.map((s) => s.value)) : 1;
 
 		return (
 			<View style={styles.analyticsContainer}>
@@ -250,7 +459,7 @@ const DashboardScreen = () => {
 				</View>
 
 				{/* Total */}
-				<Text style={styles.analyticsAmount}>₹44,234.30</Text>
+				<Text style={styles.analyticsAmount}>₹{stats.expense.toFixed(2)}</Text>
 
 				{/* Bar Chart */}
 				<View style={{ marginTop: 10, marginBottom: 10 }}>
@@ -260,8 +469,10 @@ const DashboardScreen = () => {
 						barWidth={26}
 						noOfSections={4}
 						spacing={18}
-						//roundedTop
-						xAxisLabelTextStyle={{ fontSize: 12, color: Colors.textSecondary }}
+						xAxisLabelTextStyle={{
+							fontSize: 12,
+							color: Colors.textSecondary,
+						}}
 						frontColor="rgba(0,0,0,0.15)"
 						hideRules
 						yAxisThickness={0}
@@ -280,14 +491,22 @@ const DashboardScreen = () => {
 							<View key={s.label} style={styles.spendRow}>
 								<Text style={styles.spendLabel}>{s.label}</Text>
 								<View style={styles.spendBarTrack}>
-									<View
+									<Animated.View
 										style={[
 											styles.spendBarFill,
-											{ width: `${widthPercent}%`, backgroundColor: s.color },
+											{
+												backgroundColor: s.color,
+												width: animatedBars[s.label]
+													? animatedBars[s.label].interpolate({
+															inputRange: [0, maxVal],
+															outputRange: ["0%", `${widthPercent}%`],
+													  })
+													: "0%",
+											},
 										]}
 									/>
 								</View>
-								<Text style={styles.spendAmount}>-${s.value}</Text>
+								<Text style={styles.spendAmount}>-₹{s.value}</Text>
 							</View>
 						);
 					})}
@@ -296,36 +515,94 @@ const DashboardScreen = () => {
 		);
 	};
 
-	const renderTransactionItem = (item) => (
-		<View key={item.id} style={styles.transactionItem}>
-			<View
-				style={[
-					styles.categoryIcon,
-					{ backgroundColor: item.categoryColor || Colors.accents.softMint },
-				]}>
-				<MaterialIcons
-					name={item.categoryIcon || "category"}
-					size={20}
-					color={Colors.text}
-				/>
-			</View>
-			<View style={styles.transactionDetails}>
-				<Text style={styles.merchantText}>
-					{item.merchant || item.categoryName || "Unknown"}
-				</Text>
-				<Text style={styles.subText}>
-					{item.categoryName} • {format(new Date(item.date), "h:mm a")}
-				</Text>
-			</View>
-			<Text
-				style={[
-					styles.amountText,
-					{ color: item.type === "credit" ? Colors.income : Colors.expense },
-				]}>
-				{item.type === "credit" ? "+" : "-"}₹{item.amount.toFixed(2)}
-			</Text>
-		</View>
-	);
+	// const renderTransactionItem = (item) => (
+	// 	<View key={item.id} style={styles.transactionItem}>
+	// 		<View
+	// 			style={[
+	// 				styles.categoryIcon,
+	// 				{ backgroundColor: item.categoryColor || Colors.accents.softMint },
+	// 			]}>
+	// 			<MaterialIcons
+	// 				name={item.categoryIcon || "category"}
+	// 				size={20}
+	// 				color={Colors.text}
+	// 			/>
+	// 		</View>
+	// 		<View style={styles.transactionDetails}>
+	// 			<Text style={styles.merchantText}>
+	// 				{item.merchant || item.categoryName || "Unknown"}
+	// 			</Text>
+	// 			<Text style={styles.subText}>
+	// 				{item.categoryName} • {format(new Date(item.date), "h:mm a")}
+	// 			</Text>
+	// 		</View>
+	// 		<Text
+	// 			style={[
+	// 				styles.amountText,
+	// 				{ color: item.type === "credit" ? Colors.income : Colors.expense },
+	// 			]}>
+	// 			{item.type === "credit" ? "+" : "-"}₹{item.amount.toFixed(2)}
+	// 		</Text>
+	// 	</View>
+	// );
+	const renderTransactionItem = (item) => {
+		const isExpanded = expandedId === item.id;
+		const hasNote = !!item.note;
+
+		return (
+			<TouchableOpacity
+				key={item.id}
+				activeOpacity={hasNote ? 0.7 : 1}
+				onPress={() => {
+					if (!hasNote) return;
+
+					// setExpandedId(isExpanded ? null : item.id);
+					LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+					setExpandedId(isExpanded ? null : item.id);
+				}}>
+				<View style={styles.transactionItem}>
+					<View
+						style={[
+							styles.categoryIcon,
+							{
+								backgroundColor: item.categoryColor || Colors.accents.softMint,
+							},
+						]}>
+						<MaterialIcons
+							name={item.categoryIcon || "category"}
+							size={20}
+							color={Colors.text}
+						/>
+					</View>
+
+					<View style={styles.transactionDetails}>
+						<Text style={styles.merchantText}>
+							{item.merchant || item.categoryName || "Unknown"}
+						</Text>
+
+						<Text style={styles.subText}>
+							{item.categoryName} • {format(new Date(item.date), "h:mm a")}
+						</Text>
+
+						{/* 🔽 Accordion note */}
+						{hasNote && isExpanded && (
+							<Text style={styles.noteText}> {item.note}</Text>
+						)}
+					</View>
+
+					<Text
+						style={[
+							styles.amountText,
+							{
+								color: item.type === "credit" ? Colors.income : Colors.expense,
+							},
+						]}>
+						{item.type === "credit" ? "+" : "-"}₹{item.amount.toFixed(2)}
+					</Text>
+				</View>
+			</TouchableOpacity>
+		);
+	};
 
 	return (
 		<SafeAreaView style={styles.container}>
@@ -616,6 +893,12 @@ const styles = StyleSheet.create({
 		fontSize: 13,
 		fontWeight: "600",
 		color: Colors.textSecondary,
+	},
+	noteText: {
+		marginTop: 6,
+		fontSize: 13,
+		color: Colors.textSecondary,
+		lineHeight: 18,
 	},
 });
 

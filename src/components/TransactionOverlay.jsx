@@ -288,6 +288,8 @@
 
 // export default TransactionOverlay;
 import React, { useState, useEffect } from "react";
+import { getCategories, addTransaction } from "../services/DatabaseService";
+
 import {
 	View,
 	Text,
@@ -300,82 +302,119 @@ import {
 } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Colors } from "../constants/Colors";
+import { useOverlayStore } from "../store/useOverlayStore";
+
 // import { getCategories, addTransaction, addCategory } from '../services/DatabaseService';
 
 const TransactionOverlay = ({ visible, transaction, onClose, onSave }) => {
 	const [categories, setCategories] = useState([]);
 	const [selectedCategory, setSelectedCategory] = useState(null);
 	const [note, setNote] = useState("");
+	//const { notifyUpdate } = useOverlayStore();
 
 	// new states for adding a category
 	const [addingCategory, setAddingCategory] = useState(false);
 	const [newCategoryName, setNewCategoryName] = useState("");
 
 	useEffect(() => {
-		// COMMENTED OUT - Database code
-		// getCategories().then(setCategories);
-
-		// DUMMY DATA for UI testing
-		const dummyCategories = [
-			{
-				id: 1,
-				name: "Food",
-				icon: "fastfood",
-				color: "#FFB74D",
-				type: "expense",
-			},
-			{
-				id: 2,
-				name: "Travel",
-				icon: "directions-bus",
-				color: "#4FC3F7",
-				type: "expense",
-			},
-			{
-				id: 3,
-				name: "Shopping",
-				icon: "shopping-bag",
-				color: "#F06292",
-				type: "expense",
-			},
-			{
-				id: 4,
-				name: "Bills",
-				icon: "receipt",
-				color: "#BA68C8",
-				type: "expense",
-			},
-			{
-				id: 5,
-				name: "Other",
-				icon: "category",
-				color: "#90A4AE",
-				type: "expense",
-			},
-		];
-		setCategories(dummyCategories);
+		const loadCategories = async () => {
+			const cats = await getCategories();
+			setCategories(cats);
+		};
+		loadCategories();
 	}, []);
 
+	// useEffect(() => {
+	// COMMENTED OUT - Database code
+	// getCategories().then(setCategories);
+
+	// DUMMY DATA for UI testing
+	// const dummyCategories = [
+	// 	{
+	// 		id: 1,
+	// 		name: "Food",
+	// 		icon: "fastfood",
+	// 		color: "#FFB74D",
+	// 		type: "expense",
+	// 	},
+	// 	{
+	// 		id: 2,
+	// 		name: "Travel",
+	// 		icon: "directions-bus",
+	// 		color: "#4FC3F7",
+	// 		type: "expense",
+	// 	},
+	// 	{
+	// 		id: 3,
+	// 		name: "Shopping",
+	// 		icon: "shopping-bag",
+	// 		color: "#F06292",
+	// 		type: "expense",
+	// 	},
+	// 	{
+	// 		id: 4,
+	// 		name: "Bills",
+	// 		icon: "receipt",
+	// 		color: "#BA68C8",
+	// 		type: "expense",
+	// 	},
+	// 	{
+	// 		id: 5,
+	// 		name: "Other",
+	// 		icon: "category",
+	// 		color: "#90A4AE",
+	// 		type: "expense",
+	// 	},
+	// ];
+	// 	setCategories(dummyCategories);
+	// }, []);
+
+	// const handleSave = async () => {
+	// 	if (!transaction || selectedCategory === null) return;
+
+	// 	// COMMENTED OUT - Database save
+	// 	// await addTransaction(
+	// 	//     transaction.amount,
+	// 	//     transaction.type,
+	// 	//     selectedCategory,
+	// 	//     note,
+	// 	//     transaction.date,
+	// 	//     transaction.merchant,
+	// 	//     transaction.rawText
+	// 	// );
+
+	// 	// Just log for testing
+	// 	console.log("Transaction saved (dummy):", { selectedCategory, note });
+
+	// 	setNote("");
+	// 	setSelectedCategory(null);
+	// 	onSave();
+	// };
 	const handleSave = async () => {
-		if (!transaction || selectedCategory === null) return;
+		if (!transaction || !selectedCategory) return;
 
-		// COMMENTED OUT - Database save
-		// await addTransaction(
-		//     transaction.amount,
-		//     transaction.type,
-		//     selectedCategory,
-		//     note,
-		//     transaction.date,
-		//     transaction.merchant,
-		//     transaction.rawText
-		// );
+		try {
+			await addTransaction(
+				transaction.amount,
+				transaction.type,
+				selectedCategory,
+				note || null,
+				transaction.date,
+				transaction.merchant || null,
+				transaction.rawText || null
+			);
 
-		// Just log for testing
-		console.log("Transaction saved (dummy):", { selectedCategory, note });
+			console.log("Transaction saved to DB");
 
-		setNote("");
-		setSelectedCategory(null);
-		onSave();
+			setNote("");
+			setSelectedCategory(null);
+
+			//notifyUpdate();
+			onSave();
+			// close overlay
+		} catch (error) {
+			console.error("Error saving transaction:", error);
+		}
 	};
 
 	// create new category locally (and you can hook to DB)

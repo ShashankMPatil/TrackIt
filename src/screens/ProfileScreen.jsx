@@ -120,10 +120,10 @@ const ProfileScreen = (props) => {
 						undefined,
 						() => {
 							showOverlay({
-								amount: 420,
+								amount: 15000,
 								type: "debit",
-								merchant: "Swiggy",
-								date: Date.now(),
+								merchant: "Laptop",
+								date: new Date(new Date().getFullYear() - 1, 10, 20).getTime(),
 							});
 						},
 						Colors.primary
