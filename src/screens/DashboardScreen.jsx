@@ -28,7 +28,17 @@ import {
 } from "../services/DatabaseService";
 import { getUserProfile } from "../services/UserService";
 
-import { format } from "date-fns";
+// Native date formatting utility
+const formatDate = (date, pattern) => {
+	const d = new Date(date);
+	if (pattern === 'h:mm a') {
+		return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+	}
+	if (pattern === 'MMM dd') {
+		return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit' });
+	}
+	return d.toLocaleDateString();
+};
 if (
 	Platform.OS === "android" &&
 	UIManager.setLayoutAnimationEnabledExperimental
@@ -413,7 +423,7 @@ const DashboardScreen = () => {
 						</Text>
 
 						<Text style={styles.subText}>
-							{item.categoryName} • {format(new Date(item.date), "h:mm a")}
+							{item.categoryName} • {formatDate(item.date, "h:mm a")}
 						</Text>
 
 						{/* 🔽 Accordion note */}
