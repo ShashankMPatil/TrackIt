@@ -1,6 +1,5 @@
 import React, { useEffect, useState, useRef } from "react";
 import { LinearGradient } from "expo-linear-gradient";
-import { useWindowDimensions } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 
 import {
@@ -18,16 +17,16 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MaterialIcons } from "@expo/vector-icons";
-import { BarChart } from "react-native-gifted-charts";
+import { BarChart } from "react-native-chart-kit";
 import { Colors } from "../constants/Colors";
 import { useOverlayStore } from "../../src/store/useOverlayStore";
-// import { getTransactions, getMonthlyStats, initDatabase } from '../services/DatabaseService';
 import {
 	getTransactions,
 	getMonthlyStats,
 	getExpenseByMonthRange,
 	getCategorySpendingsByRange,
 } from "../services/DatabaseService";
+import { getUserProfile } from "../services/UserService";
 
 import { format } from "date-fns";
 if (
@@ -40,14 +39,16 @@ if (
 const DashboardScreen = () => {
 	const [transactions, setTransactions] = useState([]);
 	const [expandedId, setExpandedId] = useState(null);
-	const [barData, setBarData] = useState([]);
 	const [spendings, setSpendings] = useState([]);
 	const { lastUpdated } = useOverlayStore();
 	const animatedBars = React.useRef({}).current;
 
 	const [stats, setStats] = useState({ income: 5000, expense: 3420 });
 	const [refreshing, setRefreshing] = useState(false);
-	const [period, setPeriod] = useState("M");
+	const [userProfile, setUserProfile] = useState({ userName: "User", email: "", bankBalance: "0" });
+	// Add currentMonth state for navigation
+	const [currentMonth, setCurrentMonth] = useState(new Date());
+	const [weeklyData, setWeeklyData] = useState([]);
 
 	useFocusEffect(
 		React.useCallback(() => {
@@ -68,132 +69,105 @@ const DashboardScreen = () => {
 		});
 	}, [spendings]);
 
-	const getDateRangeForPeriod = (period) => {
-		const now = new Date();
-		let start;
-
-		switch (period) {
-			case "W": {
-				const day = now.getDay();
-				start = new Date(now);
-				start.setDate(now.getDate() - day);
-				start.setHours(0, 0, 0, 0);
-				break;
-			}
-			case "M":
-				start = new Date(now.getFullYear(), now.getMonth(), 1);
-				break;
-			case "3M":
-				start = new Date(now.getFullYear(), now.getMonth() - 2, 1);
-				break;
-			case "6M":
-				start = new Date(now.getFullYear(), now.getMonth() - 5, 1);
-				break;
-			case "Y":
-				start = new Date(now.getFullYear(), 0, 1);
-				break;
-			case "All":
-			default:
-				start = new Date(0);
-		}
-
-		return {
-			start: start.getTime(),
-			end: now.getTime(),
-		};
+	// Month navigation functions
+	const goToPreviousMonth = () => {
+		setCurrentMonth(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
+	};
+	
+	const goToNextMonth = () => {
+		setCurrentMonth(prev => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
 	};
 
+	// Generate weekly data for a specific month
+	const generateWeeklyData = async (monthDate) => {
+		const year = monthDate.getFullYear();
+		const month = monthDate.getMonth();
+		
+		// Get first and last day of the month
+		const firstDay = new Date(year, month, 1);
+		const lastDay = new Date(year, month + 1, 0);
+		
+		// Get all transactions for this month
+		const allTransactions = await getTransactions(1000); // Get enough to ensure we have all for the month
+		const monthTransactions = allTransactions.filter(t => {
+			const transactionDate = new Date(t.date);
+			return transactionDate >= firstDay && transactionDate <= lastDay && t.type === 'debit';
+		});
+		
+		// Group by weeks
+		const weeks = {
+			"Week 1": 0,
+			"Week 2": 0,
+			"Week 3": 0,
+			"Week 4": 0
+		};
+		
+		monthTransactions.forEach(transaction => {
+			const transactionDate = new Date(transaction.date);
+			const weekNumber = Math.ceil(transactionDate.getDate() / 7);
+			const weekKey = `Week ${Math.min(weekNumber, 4)}`; // Cap at week 4
+			weeks[weekKey] += transaction.amount;
+		});
+		
+		// Convert to chart format
+		return [
+			{ value: weeks["Week 1"], label: "W1" },
+			{ value: weeks["Week 2"], label: "W2" },
+			{ value: weeks["Week 3"], label: "W3" },
+			{ value: weeks["Week 4"], label: "W4" }
+		];
+	};
+
+	// Format currency with Indian number system
+	const formatCurrency = (amount) => {
+		if (amount >= 10000000) { // 1 crore
+			return `₹${(amount / 10000000).toFixed(1)}Cr`;
+		} else if (amount >= 100000) { // 1 lakh
+			return `₹${(amount / 100000).toFixed(1)}L`;
+		} else if (amount >= 10000) { // 1 thousand
+			return `₹${(amount / 1000).toFixed(1)}k`;
+		} else {
+			return `₹${amount.toFixed(2)}`;
+		}
+	};
+
+
+
 	const loadData = async () => {
-		// COMMENTED OUT - Database code
-		// const now = new Date();
-		// const txs = await getTransactions(10);
-		// const monthlyStats = await getMonthlyStats(now.getMonth(), now.getFullYear());
-		// setTransactions(txs);
-		// setStats(monthlyStats);
-
-		// DUMMY DATA for UI testing
-		// const dummyTransactions = [
-		// 	{
-		// 		id: 1,
-		// 		amount: 420,
-		// 		type: "debit",
-		// 		categoryName: "Food",
-		// 		categoryIcon: "fastfood",
-		// 		categoryColor: "#FFB74D",
-		// 		merchant: "Swiggy",
-		// 		date: Date.now() - 3600000,
-		// 	},
-		// 	{
-		// 		id: 2,
-		// 		amount: 150,
-		// 		type: "debit",
-		// 		categoryName: "Travel",
-		// 		categoryIcon: "directions-bus",
-		// 		categoryColor: "#4FC3F7",
-		// 		merchant: "Uber",
-		// 		date: Date.now() - 7200000,
-		// 	},
-		// 	{
-		// 		id: 3,
-		// 		amount: 2500,
-		// 		type: "credit",
-		// 		categoryName: "Salary",
-		// 		categoryIcon: "attach-money",
-		// 		categoryColor: "#81C784",
-		// 		merchant: "Company Inc",
-		// 		date: Date.now() - 86400000,
-		// 	},
-		// ];
-		// setTransactions(dummyTransactions);
-		// const now = new Date();
-
-		// const txs = await getTransactions(10);
-		// const monthlyStats = await getMonthlyStats(
-		// 	now.getMonth(),
-		// 	now.getFullYear()
-		// );
-
-		// setTransactions(txs);
-		// setStats(monthlyStats);
-		const now = new Date();
-
-		// Existing logic (unchanged)
+		// Load recent transactions and monthly stats
 		const txs = await getTransactions(10);
 		const monthlyStats = await getMonthlyStats(
-			now.getMonth(),
-			now.getFullYear()
+			currentMonth.getMonth(),
+			currentMonth.getFullYear()
 		);
+
+		// Load user profile
+		const profile = await getUserProfile();
+		if (profile) {
+			setUserProfile(profile);
+			// Use bank balance as initial income if no actual income data
+			if (monthlyStats.income === 0) {
+				monthlyStats.income = parseFloat(profile.bankBalance) || 0;
+			}
+		}
 
 		setTransactions(txs);
 		setStats(monthlyStats);
 
-		// 🔑 NEW analytics logic
-		const { start, end } = getDateRangeForPeriod(period);
+		// Generate weekly data for the selected month
+		const weeklyChartData = await generateWeeklyData(currentMonth);
+		setWeeklyData(weeklyChartData);
 
-		// Bar chart
-		const monthlyRows = await getExpenseByMonthRange(start, end);
-
-		const bars = monthlyRows.map((row, index) => ({
-			value: row.total || 0,
-			label: row.month.slice(5), // MM
-			...(index === monthlyRows.length - 1 && {
-				frontColor: Colors.primary,
-			}),
-		}));
-
-		setBarData(bars);
-
-		// Spendings breakdown
-		const categoryData = await getCategorySpendingsByRange(start, end);
+		// Spendings breakdown for current month
+		const monthStart = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1).getTime();
+		const monthEnd = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 0, 23, 59, 59).getTime();
+		const categoryData = await getCategorySpendingsByRange(monthStart, monthEnd);
 		setSpendings(categoryData);
 	};
 
-	// useEffect(() => {
-	// 	loadData();
-	// }, [period]);
 	useEffect(() => {
 		loadData();
-	}, [period, lastUpdated]);
+	}, [lastUpdated, currentMonth]);
 
 	const onRefresh = async () => {
 		setRefreshing(true);
@@ -206,12 +180,12 @@ const DashboardScreen = () => {
 			<View style={styles.headerLeft}>
 				<Image
 					source={{
-						uri: "https://ui-avatars.com/api/?name=Shashank&background=0F2E76&color=fff",
+						uri: `https://ui-avatars.com/api/?name=${encodeURIComponent(userProfile.userName)}&background=0F2E76&color=fff`,
 					}}
 					style={styles.avatar}
 				/>
 				<View>
-					<Text style={styles.greeting}>Hello, Shashank</Text>
+					<Text style={styles.greeting}>Hello, {userProfile.userName}</Text>
 					<Text style={styles.subGreeting}>Welcome back</Text>
 				</View>
 			</View>
@@ -245,7 +219,7 @@ const DashboardScreen = () => {
 					<View>
 						<Text style={styles.statLabel}>Income</Text>
 						<Text style={[styles.statValue, { color: Colors.income }]}>
-							₹{stats.income.toFixed(2)}
+							{formatCurrency(stats.income)}
 						</Text>
 					</View>
 				</View>
@@ -264,7 +238,7 @@ const DashboardScreen = () => {
 					<View>
 						<Text style={styles.statLabel}>Expense</Text>
 						<Text style={[styles.statValue, { color: Colors.expense }]}>
-							₹{stats.expense.toFixed(2)}
+							{formatCurrency(stats.expense)}
 						</Text>
 					</View>
 				</View>
@@ -272,211 +246,101 @@ const DashboardScreen = () => {
 		</View>
 	);
 
-	// const renderChart = () => {
-	// 	// Mock data for chart
-	// 	const data = [
-	// 		{ value: 250, label: "M" },
-	// 		{ value: 500, label: "T" },
-	// 		{ value: 745, label: "W", frontColor: Colors.primary },
-	// 		{ value: 320, label: "T" },
-	// 		{ value: 600, label: "F" },
-	// 		{ value: 256, label: "S" },
-	// 		{ value: 300, label: "S" },
-	// 	];
-
-	// 	return (
-	// 		<View style={styles.chartContainer}>
-	// 			<View style={styles.chartHeader}>
-	// 				<Text style={styles.sectionTitle}>Overview</Text>
-	// 				<View style={styles.periodTabs}>
-	// 					{["Day", "Week", "Month", "Year"].map((p) => (
-	// 						<TouchableOpacity
-	// 							key={p}
-	// 							style={[
-	// 								styles.periodTab,
-	// 								period === p && styles.activePeriodTab,
-	// 							]}
-	// 							onPress={() => setPeriod(p)}>
-	// 							<Text
-	// 								style={[
-	// 									styles.periodText,
-	// 									period === p && styles.activePeriodText,
-	// 								]}>
-	// 								{p}
-	// 							</Text>
-	// 						</TouchableOpacity>
-	// 					))}
-	// 				</View>
-	// 			</View>
-	// 			<BarChart
-	// 				data={data}
-	// 				barWidth={22}
-	// 				noOfSections={3}
-	// 				barBorderRadius={4}
-	// 				frontColor={Colors.secondary}
-	// 				yAxisThickness={0}
-	// 				xAxisThickness={0}
-	// 				hideRules
-	// 				height={150}
-	// 				width={300} // Adjust based on screen width
-	// 			/>
-	// 		</View>
-	// 	);
-	// };
-	// const renderChart = () => {
-	// 	// Last 6 months sample
-	// 	const barData = [
-	// 		{ value: 12000, label: "JAN" },
-	// 		{ value: 18000, label: "FEB" },
-	// 		{ value: 42000, label: "MAR", frontColor: Colors.primary }, // highlighted bar
-	// 		{ value: 22000, label: "APR" },
-	// 		{ value: 26000, label: "MAY" },
-	// 		{ value: 21000, label: "JUN" },
-	// 	];
-
-	// 	const spendings = [
-	// 		{ label: "House Rent", color: "#A881EC", value: 3700 },
-	// 		{ label: "Grocery", color: "#FFB84C", value: 2200 },
-	// 		{ label: "Savings", color: "#4FC3F7", value: 1500 },
-	// 		{ label: "Others", color: "#CE93D8", value: 943 },
-	// 	];
-
-	// 	const maxVal = Math.max(...spendings.map((s) => s.value));
-
-	// 	return (
-	// 		<View style={styles.analyticsContainer}>
-	// 			{/* Header */}
-	// 			<View style={styles.analyticsHeaderRow}>
-	// 				<Text style={styles.analyticsTitle}>Analytics</Text>
-
-	// 				{/* Period Tabs */}
-	// 				<View style={styles.analyticsTabs}>
-	// 					{["All", "W", "M", "3M", "6M", "Y"].map((t) => (
-	// 						<TouchableOpacity
-	// 							key={t}
-	// 							onPress={() => setPeriod(t)}
-	// 							style={[
-	// 								styles.analyticsTab,
-	// 								period === t && styles.analyticsTabActive,
-	// 							]}>
-	// 							<Text
-	// 								style={[
-	// 									styles.analyticsTabText,
-	// 									period === t && styles.analyticsTabTextActive,
-	// 								]}>
-	// 								{t}
-	// 							</Text>
-	// 						</TouchableOpacity>
-	// 					))}
-	// 				</View>
-	// 			</View>
-
-	// 			{/* Total */}
-	// 			<Text style={styles.analyticsAmount}>₹44,234.30</Text>
-
-	// 			{/* Bar Chart */}
-	// 			<View style={{ marginTop: 10, marginBottom: 10 }}>
-	// 				<BarChart
-	// 					data={barData}
-	// 					height={160}
-	// 					barWidth={26}
-	// 					noOfSections={4}
-	// 					spacing={18}
-	// 					//roundedTop
-	// 					xAxisLabelTextStyle={{ fontSize: 12, color: Colors.textSecondary }}
-	// 					frontColor="rgba(0,0,0,0.15)"
-	// 					hideRules
-	// 					yAxisThickness={0}
-	// 					xAxisThickness={0}
-	// 				/>
-	// 			</View>
-
-	// 			{/* Spendings Breakdown */}
-	// 			<View style={{ marginTop: 20 }}>
-	// 				<Text style={styles.spendingsTitle}>Spendings</Text>
-
-	// 				{spendings.map((s) => {
-	// 					const widthPercent = (s.value / maxVal) * 100;
-
-	// 					return (
-	// 						<View key={s.label} style={styles.spendRow}>
-	// 							<Text style={styles.spendLabel}>{s.label}</Text>
-	// 							<View style={styles.spendBarTrack}>
-	// 								<View
-	// 									style={[
-	// 										styles.spendBarFill,
-	// 										{ width: `${widthPercent}%`, backgroundColor: s.color },
-	// 									]}
-	// 								/>
-	// 							</View>
-	// 							<Text style={styles.spendAmount}>-${s.value}</Text>
-	// 						</View>
-	// 					);
-	// 				})}
-	// 			</View>
-	// 		</View>
-	// 	);
-	// };
-	// <View
-	// 	style={[
-	// 		styles.spendBarFill,
-	// 		{
-	// 			width: `${widthPercent}%`,
-	// 			backgroundColor: s.color,
-	// 		},
-	// 	]}
-	// />;
+	
 	const renderChart = () => {
 		const maxVal =
 			spendings.length > 0 ? Math.max(...spendings.map((s) => s.value)) : 1;
 
+		// Get month name for display (3 letters)
+		const monthName = currentMonth.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+		
+		// Prepare vertical bar data (weeks on X-axis, amounts on Y-axis)
+		const verticalWeeklyData = weeklyData.length > 0 ? weeklyData.map(week => ({
+			value: week.value / 1000, // Convert to thousands for proper display
+			label: week.label, // W1, W2, W3, W4
+			frontColor: week.frontColor || "rgba(0,0,0,0.15)"
+		})) : [
+			{ value: 0, label: "W1" },
+			{ value: 0, label: "W2" },
+			{ value: 0, label: "W3" },
+			{ value: 0, label: "W4" }
+		];
+
+		// Calculate max value for proper Y-axis scaling
+		const maxDataValue = Math.max(...verticalWeeklyData.map(d => d.value), 1);
+		const chartMaxValue = Math.ceil(maxDataValue * 1.2); // Add 20% padding
+
 		return (
 			<View style={styles.analyticsContainer}>
-				{/* Header */}
+				{/* Month Navigation Header */}
 				<View style={styles.analyticsHeaderRow}>
 					<Text style={styles.analyticsTitle}>Analytics</Text>
 
-					{/* Period Tabs */}
-					<View style={styles.analyticsTabs}>
-						{["All", "W", "M", "3M", "6M", "Y"].map((t) => (
-							<TouchableOpacity
-								key={t}
-								onPress={() => setPeriod(t)}
-								style={[
-									styles.analyticsTab,
-									period === t && styles.analyticsTabActive,
-								]}>
-								<Text
-									style={[
-										styles.analyticsTabText,
-										period === t && styles.analyticsTabTextActive,
-									]}>
-									{t}
-								</Text>
-							</TouchableOpacity>
-						))}
+					{/* Month Navigation */}
+					<View style={styles.monthNavigationTabs}>
+						<TouchableOpacity onPress={goToPreviousMonth} style={styles.monthNavButton}>
+							<Text style={styles.monthNavText}>{"<"}</Text>
+						</TouchableOpacity>
+						
+						<Text style={styles.monthTitle}>{monthName}</Text>
+						
+						<TouchableOpacity onPress={goToNextMonth} style={styles.monthNavButton}>
+							<Text style={styles.monthNavText}>{">"}</Text>
+						</TouchableOpacity>
 					</View>
 				</View>
 
 				{/* Total */}
 				<Text style={styles.analyticsAmount}>₹{stats.expense.toFixed(2)}</Text>
 
-				{/* Bar Chart */}
-				<View style={{ marginTop: 10, marginBottom: 10 }}>
+				{/* Vertical Bar Chart */}
+				<View style={{ marginTop: 10, marginBottom: 10, alignItems: 'center' }}>
 					<BarChart
-						data={barData}
-						height={160}
-						barWidth={26}
-						noOfSections={4}
-						spacing={18}
-						xAxisLabelTextStyle={{
-							fontSize: 12,
-							color: Colors.textSecondary,
+						data={{
+							labels: verticalWeeklyData.map(item => item.label),
+							datasets: [{
+								data: verticalWeeklyData.map(item => item.value),
+								//color: () => Colors.primary, // Set bar fill color
+								strokeWidth: 0 // Remove border if needed
+							}]
 						}}
-						frontColor="rgba(0,0,0,0.15)"
-						hideRules
-						yAxisThickness={0}
-						xAxisThickness={0}
+						width={320}
+						height={250}
+						yAxisLabel=""
+						yAxisSuffix="k"
+						yAxisInterval={1}
+						segments={4}
+						chartConfig={{
+							backgroundColor: Colors.white,
+							backgroundGradientFrom: Colors.white,
+							backgroundGradientTo: Colors.white,
+							decimalPlaces: 0,
+							color: (opacity = 1) => `rgba(15, 46, 118, ${opacity})`,
+							labelColor: (opacity = 1) => Colors.textSecondary,
+							style: {
+								borderRadius: 16
+							},
+							propsForBackgroundLines: {
+								strokeDasharray: "",
+								stroke: Colors.background,
+								strokeWidth: 1
+							},
+							propsForLabels: {
+								fontSize: 14,
+								fontWeight: '600'
+							},
+							barPercentage: 0.5,
+							formatYLabel: (value) => {
+								const num = Math.round(parseFloat(value));
+								return `${num}`;
+							}
+						}}
+						style={{
+							marginVertical: 8,
+							borderRadius: 16
+						}}
+						fromZero={true}
+						showValuesOnTopOfBars={false}
 					/>
 				</View>
 
@@ -515,36 +379,7 @@ const DashboardScreen = () => {
 		);
 	};
 
-	// const renderTransactionItem = (item) => (
-	// 	<View key={item.id} style={styles.transactionItem}>
-	// 		<View
-	// 			style={[
-	// 				styles.categoryIcon,
-	// 				{ backgroundColor: item.categoryColor || Colors.accents.softMint },
-	// 			]}>
-	// 			<MaterialIcons
-	// 				name={item.categoryIcon || "category"}
-	// 				size={20}
-	// 				color={Colors.text}
-	// 			/>
-	// 		</View>
-	// 		<View style={styles.transactionDetails}>
-	// 			<Text style={styles.merchantText}>
-	// 				{item.merchant || item.categoryName || "Unknown"}
-	// 			</Text>
-	// 			<Text style={styles.subText}>
-	// 				{item.categoryName} • {format(new Date(item.date), "h:mm a")}
-	// 			</Text>
-	// 		</View>
-	// 		<Text
-	// 			style={[
-	// 				styles.amountText,
-	// 				{ color: item.type === "credit" ? Colors.income : Colors.expense },
-	// 			]}>
-	// 			{item.type === "credit" ? "+" : "-"}₹{item.amount.toFixed(2)}
-	// 		</Text>
-	// 	</View>
-	// );
+	
 	const renderTransactionItem = (item) => {
 		const isExpanded = expandedId === item.id;
 		const hasNote = !!item.note;
@@ -555,9 +390,6 @@ const DashboardScreen = () => {
 				activeOpacity={hasNote ? 0.7 : 1}
 				onPress={() => {
 					if (!hasNote) return;
-
-					// setExpandedId(isExpanded ? null : item.id);
-					LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
 					setExpandedId(isExpanded ? null : item.id);
 				}}>
 				<View style={styles.transactionItem}>
@@ -740,29 +572,7 @@ const styles = StyleSheet.create({
 		fontWeight: "600",
 		color: Colors.text,
 	},
-	periodTabs: {
-		flexDirection: "row",
-		backgroundColor: Colors.background,
-		borderRadius: 12,
-		padding: 4,
-	},
-	periodTab: {
-		paddingHorizontal: 12,
-		paddingVertical: 6,
-		borderRadius: 8,
-	},
-	activePeriodTab: {
-		backgroundColor: Colors.white,
-		elevation: 1,
-	},
-	periodText: {
-		fontSize: 12,
-		color: Colors.textSecondary,
-	},
-	activePeriodText: {
-		color: Colors.text,
-		fontWeight: "600",
-	},
+
 	recentSection: {
 		marginBottom: 20,
 	},
@@ -823,33 +633,7 @@ const styles = StyleSheet.create({
 		color: Colors.text,
 	},
 
-	analyticsTabs: {
-		flexDirection: "row",
-		backgroundColor: Colors.background,
-		padding: 4,
-		borderRadius: 12,
-	},
 
-	analyticsTab: {
-		paddingHorizontal: 10,
-		paddingVertical: 6,
-		borderRadius: 8,
-	},
-
-	analyticsTabActive: {
-		backgroundColor: Colors.white,
-		elevation: 1,
-	},
-
-	analyticsTabText: {
-		fontSize: 12,
-		color: Colors.textSecondary,
-	},
-
-	analyticsTabTextActive: {
-		color: Colors.text,
-		fontWeight: "700",
-	},
 
 	analyticsAmount: {
 		fontSize: 26,
@@ -899,6 +683,34 @@ const styles = StyleSheet.create({
 		fontSize: 13,
 		color: Colors.textSecondary,
 		lineHeight: 18,
+	},
+	// New month navigation styles
+	monthNavigationTabs: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: Colors.background,
+		padding: 4,
+		borderRadius: 12,
+	},
+	monthNavButton: {
+		paddingHorizontal: 12,
+		paddingVertical: 6,
+		borderRadius: 8,
+		backgroundColor: Colors.white,
+		marginHorizontal: 4,
+	},
+	monthNavText: {
+		fontSize: 16,
+		fontWeight: "700",
+		color: Colors.text,
+	},
+	monthTitle: {
+		fontSize: 14,
+		fontWeight: "600",
+		color: Colors.text,
+		paddingHorizontal: 8,
+		minWidth: 100,
+		textAlign: "center",
 	},
 });
 

@@ -34,7 +34,6 @@ export const initDatabase = async () => {
 		const result = await db.getAllAsync(
 			"SELECT count(*) as count FROM categories"
 		);
-		// @ts-ignore
 		if (result[0].count === 0) {
 			await seedCategories();
 		}
@@ -82,21 +81,31 @@ export const addTransaction = async (
 	merchant,
 	rawSms
 ) => {
-	return await db.runAsync(
-		"INSERT INTO transactions (amount, type, categoryId, note, date, merchant, rawSms) VALUES (?, ?, ?, ?, ?, ?, ?)",
-		[amount, type, categoryId, note, date, merchant, rawSms]
-	);
+	try {
+		return await db.runAsync(
+			"INSERT INTO transactions (amount, type, categoryId, note, date, merchant, rawSms) VALUES (?, ?, ?, ?, ?, ?, ?)",
+			[amount, type, categoryId, note, date, merchant, rawSms]
+		);
+	} catch (error) {
+		console.error("Error adding transaction:", error);
+		throw error;
+	}
 };
 
 export const getTransactions = async (limit = 50, offset = 0) => {
-	return await db.getAllAsync(
-		`SELECT t.*, c.name as categoryName, c.icon as categoryIcon, c.color as categoryColor 
-         FROM transactions t 
-         LEFT JOIN categories c ON t.categoryId = c.id 
-         ORDER BY t.date DESC 
-         LIMIT ? OFFSET ?`,
-		[limit, offset]
-	);
+	try {
+		return await db.getAllAsync(
+			`SELECT t.*, c.name as categoryName, c.icon as categoryIcon, c.color as categoryColor 
+			 FROM transactions t 
+			 LEFT JOIN categories c ON t.categoryId = c.id 
+			 ORDER BY t.date DESC 
+			 LIMIT ? OFFSET ?`,
+			[limit, offset]
+		);
+	} catch (error) {
+		console.error("Error fetching transactions:", error);
+		return [];
+	}
 };
 
 export const getCategories = async () => {
@@ -118,9 +127,7 @@ export const getMonthlyStats = async (month, year) => {
 	);
 
 	return {
-		// @ts-ignore
 		expense: expenses[0]?.total || 0,
-		// @ts-ignore
 		income: income[0]?.total || 0,
 	};
 };

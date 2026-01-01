@@ -15,12 +15,25 @@ import { Colors } from "../constants/Colors";
 import { simulateNotification } from "../services/NotificationService";
 import { hexToRgba } from "../utils/hexToRgba";
 import { useOverlayStore } from "../store/useOverlayStore"; // delete
-import { deleteAllData } from "../services/DatabaseService";
+import { resetApp } from "../services/UserService";
+import { getUserProfile } from "../services/UserService";
+import { smsService } from "../services/SmsService"; // sms newly added
 
 const ProfileScreen = (props) => {
 	const [notificationsEnabled, setNotificationsEnabled] = React.useState(true);
 	const [biometricEnabled, setBiometricEnabled] = React.useState(false);
+	const [userProfile, setUserProfile] = React.useState({ userName: "User", email: "", bankBalance: "0" });
 	const { showOverlay, reset } = useOverlayStore(); // delete
+
+	React.useEffect(() => {
+		const loadUserProfile = async () => {
+			const profile = await getUserProfile();
+			if (profile) {
+				setUserProfile(profile);
+			}
+		};
+		loadUserProfile();
+	}, []);
 
 	const renderSettingItem = (
 		icon,
@@ -61,20 +74,20 @@ const ProfileScreen = (props) => {
 				<View style={styles.header}>
 					<Image
 						source={{
-							uri: "https://ui-avatars.com/api/?name=Shashank&background=0F2E76&color=fff",
+							uri: `https://ui-avatars.com/api/?name=${encodeURIComponent(userProfile.userName)}&background=0F2E76&color=fff`,
 						}}
 						style={styles.avatar}
 					/>
-					<Text style={styles.name}>Shashank</Text>
-					<Text style={styles.email}>shashank@example.com</Text>
+				<Text style={styles.name}>{userProfile.userName}</Text>
+				<Text style={styles.email}>{userProfile.email}</Text>
 				</View>
 
 				<View style={styles.section}>
 					<Text style={styles.sectionHeader}>General</Text>
 					{renderSettingItem(
 						"account-balance-wallet",
-						"Monthly Budget",
-						"₹25,000.00"
+						"Bank Balance",
+						`₹${parseFloat(userProfile.bankBalance || 0).toFixed(2)}`
 					)}
 					{renderSettingItem(
 						"delete",
@@ -92,10 +105,13 @@ const ProfileScreen = (props) => {
 										style: "destructive",
 										onPress: async () => {
 											try {
-												await deleteAllData();
-												reset();
-
-												Alert.alert("Deleted", "All your data has been wiped.");
+												const success = await resetApp();
+												if (success) {
+													reset();
+													Alert.alert("Deleted", "All your data and balance have been wiped.");
+												} else {
+													Alert.alert("Error", "Failed to delete data.");
+												}
 											} catch (err) {
 												console.error(err);
 												Alert.alert("Error", "Failed to delete data.");
@@ -112,6 +128,90 @@ const ProfileScreen = (props) => {
 
 				<View style={styles.section}>
 					<Text style={styles.sectionHeader}>Developer</Text>
+					{renderSettingItem(
+						"refresh",
+						"Reset to Onboarding",
+						"Clear all data and show onboarding",
+						undefined,
+						async () => {
+							Alert.alert(
+								"Reset App",
+								"This will clear all data and restart onboarding. Continue?",
+								[
+									{ text: "Cancel", style: "cancel" },
+									{
+										text: "Reset",
+										style: "destructive",
+										onPress: async () => {
+											try {
+												const success = await resetApp();
+												if (success) {
+													reset();
+													Alert.alert("Reset Complete", "App will restart with onboarding.", [
+														{
+															text: "OK",
+															onPress: () => {
+																// Force app reload to trigger onboarding
+																require('react-native').DevSettings.reload();
+															}
+														}
+													]);
+												}
+											} catch (err) {
+												console.error(err);
+												Alert.alert("Error", "Failed to reset app.");
+											}
+										}
+									}
+								]
+							);
+						},
+						Colors.expense
+					)}
+					{renderSettingItem(
+						"sms",
+						"Test SMS Reading",
+						"Read recent bank SMS messages",
+						undefined,
+						async () => {
+							try {
+								const transactions = await smsService.readRecentSMS(5);
+								if (transactions.length > 0) {
+									Alert.alert(
+										"SMS Transactions Found",
+										`Found ${transactions.length} transaction(s). First one: ₹${transactions[0].amount} to ${transactions[0].merchant}`,
+										[
+											{ text: "OK" },
+											{
+												text: "Show First",
+												onPress: () => showOverlay(transactions[0])
+											}
+										]
+									);
+								} else {
+									Alert.alert("No Transactions", "No bank/UPI SMS found in recent messages.");
+								}
+							} catch (error) {
+								Alert.alert("Error", "Failed to read SMS: " + error.message);
+							}
+						},
+						Colors.secondary
+					)}
+					{renderSettingItem(
+						"notifications",
+						"Enable SMS Detection",
+						"Auto-detect transactions from SMS",
+						undefined,
+						async () => {
+							const enabled = await smsService.startListening();
+							if (enabled) {
+								Alert.alert("SMS Detection", "SMS transaction detection is now enabled!");
+							} else {
+								Alert.alert("Permission Required", "Please grant SMS permissions to enable auto-detection.");
+							}
+						},
+						Colors.primary
+					)}
 					{renderSettingItem(
 						"bug-report",
 						"Simulate Notification",
@@ -131,14 +231,47 @@ const ProfileScreen = (props) => {
 					{renderSettingItem(
 						"bug-report",
 						"Show Overlay (Test)",
-						"Open overlay manually",
+						"Open random overlay for testing",
 						undefined,
 						() => {
+							// Generate random amount between 50 and 5000
+							const randomAmount = Math.floor(Math.random() * (5000 - 50 + 1)) + 50;
+							
+							// Generate random date within this month (January 2026)
+							const currentYear = 2026;
+							const currentMonth = 0; // January is 0
+							const randomDay = Math.floor(Math.random() * 31) + 1; // 1-31
+							const randomDate = new Date(currentYear, currentMonth, randomDay);
+							
+							// Random merchants for testing
+							const merchants = [
+								"Starbucks Coffee",
+								"McDonald's",
+								"Amazon Pay",
+								"Uber Ride",
+								"Metro Card",
+								"Zomato Order",
+								"Swiggy Food",
+								"Big Bazaar",
+								"Reliance Fresh",
+								"BookMyShow",
+								"Netflix Payment",
+								"Spotify Premium",
+								"Flipkart Shopping",
+								"Myntra Fashion",
+								"Petrol Pump",
+								"Medical Store",
+								"Electricity Bill",
+								"Mobile Recharge"
+							];
+							
+							const randomMerchant = merchants[Math.floor(Math.random() * merchants.length)];
+							
 							showOverlay({
-								amount: 15000,
+								amount: randomAmount,
 								type: "debit",
-								merchant: "Laptop",
-								date: new Date(new Date().getFullYear() - 1, 10, 20).getTime(),
+								merchant: randomMerchant,
+								date: randomDate.getTime(),
 							});
 						},
 						Colors.primary
