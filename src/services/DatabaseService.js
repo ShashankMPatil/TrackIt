@@ -156,3 +156,21 @@ export const getCategorySpendingsByRange = async (start, end) => {
 		[start, end]
 	);
 };
+
+export const deleteAllData = async () => {
+	try {
+		await db.execAsync(`
+			DELETE FROM transactions;
+			DELETE FROM categories;
+			DELETE FROM sqlite_sequence;
+		`);
+
+		// Re-seed default categories so app doesn't crash
+		await seedCategories();
+
+		return true;
+	} catch (err) {
+		console.error("Failed to wipe DB:", err);
+		throw err;
+	}
+};

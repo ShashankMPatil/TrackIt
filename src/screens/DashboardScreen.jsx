@@ -42,7 +42,7 @@ const DashboardScreen = () => {
 	const [expandedId, setExpandedId] = useState(null);
 	const [barData, setBarData] = useState([]);
 	const [spendings, setSpendings] = useState([]);
-	//const { lastUpdated } = useOverlayStore();
+	const { lastUpdated } = useOverlayStore();
 	const animatedBars = React.useRef({}).current;
 
 	const [stats, setStats] = useState({ income: 5000, expense: 3420 });
@@ -188,12 +188,12 @@ const DashboardScreen = () => {
 		setSpendings(categoryData);
 	};
 
-	useEffect(() => {
-		loadData();
-	}, [period]);
 	// useEffect(() => {
 	// 	loadData();
-	// }, [period, lastUpdated]);
+	// }, [period]);
+	useEffect(() => {
+		loadData();
+	}, [period, lastUpdated]);
 
 	const onRefresh = async () => {
 		setRefreshing(true);

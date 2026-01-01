@@ -15,11 +15,12 @@ import { Colors } from "../constants/Colors";
 import { simulateNotification } from "../services/NotificationService";
 import { hexToRgba } from "../utils/hexToRgba";
 import { useOverlayStore } from "../store/useOverlayStore"; // delete
+import { deleteAllData } from "../services/DatabaseService";
 
 const ProfileScreen = (props) => {
 	const [notificationsEnabled, setNotificationsEnabled] = React.useState(true);
 	const [biometricEnabled, setBiometricEnabled] = React.useState(false);
-	const { showOverlay } = useOverlayStore(); // delete
+	const { showOverlay, reset } = useOverlayStore(); // delete
 
 	const renderSettingItem = (
 		icon,
@@ -86,7 +87,21 @@ const ProfileScreen = (props) => {
 								"Are you sure? This cannot be undone.",
 								[
 									{ text: "Cancel", style: "cancel" },
-									{ text: "Delete", style: "destructive" },
+									{
+										text: "Delete",
+										style: "destructive",
+										onPress: async () => {
+											try {
+												await deleteAllData();
+												reset();
+
+												Alert.alert("Deleted", "All your data has been wiped.");
+											} catch (err) {
+												console.error(err);
+												Alert.alert("Error", "Failed to delete data.");
+											}
+										},
+									},
 								]
 							);
 						},
